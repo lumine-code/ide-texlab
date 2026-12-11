@@ -1,10 +1,11 @@
 const path = require("node:path");
-const { createServerResolver } = require(
+const { createServerResolver, resolveAdapterServer } = require(
   path.join(lumine.packages.resolvePackagePath("ide"), "lib", "server-resolver"),
 );
 
 exports.resolver = { ...createServerResolver() };
 exports.createServerResolver = createServerResolver;
+exports.resolveAdapterServer = resolveAdapterServer;
 exports.serverContext = ({ managedServer = null, getManagedServer, ...overrides } = {}) => {
   let settled = false;
   let installed, failure;

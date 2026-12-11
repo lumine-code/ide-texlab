@@ -1,8 +1,6 @@
-const { serverContext } = require("./helpers/server-resolver");
-const { resolveServer, assetFor, managedServer } = require("../lib/server");
-const main = require("../lib/main");
+const { assetFor, managedServer } = require("../lib/server");
 
-const registerAdapter = () => {
+const registerAdapter = (main) => {
   let adapter;
   const disposable = main.consumeIde({
     registerAdapter(registered) {
@@ -15,11 +13,7 @@ const registerAdapter = () => {
   return { adapter, disposable };
 };
 
-describe("ide-texlab server resolution", () => {
-  it("prefers the configured path", async () => {
-    const launch = await resolveServer(serverContext(), process.execPath);
-    expect(launch.command).toBe(process.execPath);
-  });
+describe("ide-texlab managed release", () => {
   it("names the exact release asset for each platform it supports", () => {
     // Texlab names assets by architecture and system, not by Rust target.
     expect(assetFor({ platform: "win32", arch: "x64" })).toBe("texlab-x86_64-windows.zip");
@@ -41,8 +35,8 @@ describe("ide-texlab adapter", () => {
   beforeEach(async () => {
     // Applies the configSchema, so the defaults the adapter reads are the ones
     // the manifest declares rather than undefined.
-    await lumine.packages.activatePackage("ide-texlab");
-    ({ adapter, disposable } = registerAdapter());
+    const { mainModule } = await lumine.packages.activatePackage("ide-texlab");
+    ({ adapter, disposable } = registerAdapter(mainModule));
   });
   afterEach(async () => {
     disposable.dispose();
@@ -54,7 +48,13 @@ describe("ide-texlab adapter", () => {
     expect(adapter.grammarScopes).toContain("text.tex.latex");
     expect(adapter.grammarScopes).toContain("text.bibtex");
     expect(adapter.settingsKeyPaths).toEqual(["ide-texlab"]);
-    expect(adapter.restartKeyPaths).toEqual(["ide-texlab.serverPath"]);
+    const { onMissingServer, ...stdioServer } = adapter.stdioServer;
+    expect(stdioServer).toEqual({
+      configuredPathKey: "ide-texlab.serverPath",
+      executableNames: ["texlab"],
+      args: [],
+    });
+    expect(typeof onMissingServer).toBe("function");
   });
 
   it("answers the texlab section with the options unwrapped", async () => {
