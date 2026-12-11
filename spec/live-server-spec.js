@@ -4,14 +4,17 @@ const path = require("path");
 const { findOnPath } = require("./helpers/server-resolver");
 const { LiveLspClient, fileUri } = require("./helpers/live-lsp-client");
 
-const serverPath = process.env.TEXLAB_PATH || findOnPath("texlab");
-const liveSuite = serverPath ? describe : () => {};
-
-liveSuite("ide-texlab official server", () => {
+describe("ide-texlab official server", () => {
+  let serverPath;
   let adapter, client, disposable, rootPath, main;
   let originalTimeout;
 
+  beforeAll(async () => {
+    serverPath = process.env.TEXLAB_PATH || (await findOnPath("texlab"));
+  });
+
   beforeEach(async () => {
+    if (!serverPath) pending("texlab is unavailable");
     for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
       spyOn(lumine.shell, method).and.returnValue(Promise.resolve());
     spyOn(lumine.application, "openWindow").and.returnValue(Promise.resolve());
@@ -34,6 +37,7 @@ liveSuite("ide-texlab official server", () => {
   });
 
   afterEach(async () => {
+    if (!serverPath) return;
     await client.stop();
     disposable.dispose();
     for (const key of [
