@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Texlab Rust pattern settings through the IDE service", () => {
   let adapter;
 
@@ -8,15 +10,23 @@ describe("Texlab Rust pattern settings through the IDE service", () => {
     "symbols.ignoredPatterns",
   ];
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-      spyOn(lumine.shell, method).and.returnValue(Promise.resolve());
-    spyOn(lumine.application, "openWindow").and.returnValue(Promise.resolve());
+      t.mock.method(
+        lumine.shell,
+        method,
+        (
+          (value) => () =>
+            value
+        )(Promise.resolve()),
+      );
+    const openWindowResult = Promise.resolve();
+    t.mock.method(lumine.application, "openWindow", () => openWindowResult);
     const ide = (await lumine.packages.activatePackage("ide")).mainModule;
     await lumine.packages.activatePackage("ide-texlab");
     adapter = ide.manager.adapters.get("ide-texlab");
-    expect(adapter).toBeDefined();
-    spyOn(lumine.notifications, "addWarning");
+    assert.notEqual(adapter, undefined);
+    t.mock.method(lumine.notifications, "addWarning", () => {});
   });
 
   afterEach(async () => {
@@ -43,10 +53,10 @@ describe("Texlab Rust pattern settings through the IDE service", () => {
     for (const field of fields) lumine.config.set(`ide-texlab.${field}`, patterns);
     const { texlab } = await adapter.getSettings();
     for (const group of [texlab.diagnostics, texlab.symbols]) {
-      expect(group.allowedPatterns).toEqual(patterns);
-      expect(group.ignoredPatterns).toEqual(patterns);
+      assert.deepEqual(group.allowedPatterns, patterns);
+      assert.deepEqual(group.ignoredPatterns, patterns);
     }
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
   it("still rejects malformed groups, unsupported flags, lookaround and backreferences", async () => {
@@ -59,7 +69,7 @@ describe("Texlab Rust pattern settings through the IDE service", () => {
       "[",
     ];
     lumine.config.set("ide-texlab.diagnostics.allowedPatterns", patterns);
-    expect((await adapter.getSettings()).texlab.diagnostics.allowedPatterns).toEqual([]);
-    expect(lumine.notifications.addWarning).toHaveBeenCalledTimes(patterns.length);
+    assert.deepEqual((await adapter.getSettings()).texlab.diagnostics.allowedPatterns, []);
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), patterns.length);
   });
 });

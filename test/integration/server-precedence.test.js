@@ -1,7 +1,9 @@
+const { describe, beforeEach, mock, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { resolveAdapterServer, serverContext } = require("./helpers/server-resolver");
+const { resolveAdapterServer, serverContext } = require("../../spec/helpers/server-resolver");
 
 describe("ide-texlab server sources", () => {
   let adapter;
@@ -10,7 +12,7 @@ describe("ide-texlab server sources", () => {
 
   beforeEach(async () => {
     const { mainModule } = await lumine.packages.activatePackage("ide-texlab");
-    reportMissingServer = jasmine.createSpy("reportMissingServer");
+    reportMissingServer = mock.fn();
     registration = mainModule.consumeIde({
       reportMissingServer,
       registerAdapter(value) {
@@ -28,29 +30,29 @@ describe("ide-texlab server sources", () => {
 
   it("uses an explicit server without reading a damaged managed installation", async () => {
     lumine.config.set("ide-texlab.serverPath", process.execPath);
-    const getManagedServer = jasmine
-      .createSpy("managed installation")
-      .and.throwError("Damaged installation");
+    const getManagedServer = mock.fn(() => {
+      throw new Error("Damaged installation");
+    });
     const context = serverContext({ getManagedServer });
-    expect(await resolveAdapterServer(adapter, context)).toEqual({
+    assert.deepEqual(await resolveAdapterServer(adapter, context), {
       command: process.execPath,
       args: [],
       cwd: context.rootPath,
       transport: "stdio",
     });
-    expect(getManagedServer).not.toHaveBeenCalled();
-    expect(reportMissingServer).not.toHaveBeenCalled();
+    assert.equal(getManagedServer.mock.callCount(), 0);
+    assert.equal(reportMissingServer.mock.callCount(), 0);
   });
 
   it("reports a damaged managed installation before falling back to discovery", async () => {
-    const getManagedServer = jasmine
-      .createSpy("managed installation")
-      .and.throwError("Damaged installation");
-    await expectAsync(
-      resolveAdapterServer(adapter, serverContext({ getManagedServer })),
-    ).toBeRejectedWithError("Damaged installation");
-    expect(getManagedServer).toHaveBeenCalledTimes(1);
-    expect(reportMissingServer).not.toHaveBeenCalled();
+    const getManagedServer = mock.fn(() => {
+      throw new Error("Damaged installation");
+    });
+    await assert.rejects(resolveAdapterServer(adapter, serverContext({ getManagedServer })), {
+      message: "Damaged installation",
+    });
+    assert.equal(getManagedServer.mock.callCount(), 1);
+    assert.equal(reportMissingServer.mock.callCount(), 0);
   });
 
   it("prefers the managed binary, then discovers Texlab on the project environment's PATH", async () => {
@@ -62,22 +64,23 @@ describe("ide-texlab server sources", () => {
       fs.mkdirSync(directory);
       fs.writeFileSync(executable, "", { mode: 0o700 });
       const managedServer = { binaryPath: process.execPath, version: "5.26.0" };
-      expect(
+      assert.deepEqual(
         await resolveAdapterServer(adapter, serverContext({ rootPath, env, managedServer })),
-      ).toEqual({
-        command: process.execPath,
-        args: [],
-        cwd: rootPath,
-        transport: "stdio",
-        version: managedServer.version,
-      });
-      expect(await resolveAdapterServer(adapter, serverContext({ rootPath, env }))).toEqual({
+        {
+          command: process.execPath,
+          args: [],
+          cwd: rootPath,
+          transport: "stdio",
+          version: managedServer.version,
+        },
+      );
+      assert.deepEqual(await resolveAdapterServer(adapter, serverContext({ rootPath, env })), {
         command: executable,
         args: [],
         cwd: rootPath,
         transport: "stdio",
       });
-      expect(reportMissingServer).not.toHaveBeenCalled();
+      assert.equal(reportMissingServer.mock.callCount(), 0);
     } finally {
       if (fs.existsSync(executable)) fs.unlinkSync(executable);
       if (fs.existsSync(directory)) fs.rmdirSync(directory);
@@ -87,11 +90,11 @@ describe("ide-texlab server sources", () => {
 
   it("uses the IDE's missing-server report when no source has Texlab", async () => {
     const context = serverContext({ env: { PATH: "" } });
-    expect(await resolveAdapterServer(adapter, context)).toBeNull();
-    expect(reportMissingServer).toHaveBeenCalledTimes(1);
-    const [adapterId, { description }] = reportMissingServer.calls.mostRecent().args;
-    expect(adapterId).toBe("ide-texlab");
-    expect(description).toContain("[texlab](https://github.com/latex-lsp/texlab)");
-    expect(description).toContain("ide-texlab settings");
+    assert.equal(await resolveAdapterServer(adapter, context), null);
+    assert.equal(reportMissingServer.mock.callCount(), 1);
+    const [adapterId, { description }] = reportMissingServer.mock.calls.at(-1).arguments;
+    assert.equal(adapterId, "ide-texlab");
+    assert.ok(description.includes("[texlab](https://github.com/latex-lsp/texlab)"));
+    assert.ok(description.includes("ide-texlab settings"));
   });
 });

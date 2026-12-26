@@ -1,4 +1,6 @@
-const { assetFor, managedServer } = require("../lib/server");
+const { describe, it, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { assetFor, managedServer } = require("../../lib/server");
 
 const registerAdapter = (main) => {
   let adapter;
@@ -16,15 +18,15 @@ const registerAdapter = (main) => {
 describe("ide-texlab managed release", () => {
   it("names the exact release asset for each platform it supports", () => {
     // Texlab names assets by architecture and system, not by Rust target.
-    expect(assetFor({ platform: "win32", arch: "x64" })).toBe("texlab-x86_64-windows.zip");
-    expect(assetFor({ platform: "darwin", arch: "arm64" })).toBe("texlab-aarch64-macos.tar.gz");
-    expect(assetFor({ platform: "linux", arch: "x64" })).toBe("texlab-x86_64-linux.tar.gz");
-    expect(assetFor({ platform: "aix", arch: "ppc64" })).toBeNull();
+    assert.equal(assetFor({ platform: "win32", arch: "x64" }), "texlab-x86_64-windows.zip");
+    assert.equal(assetFor({ platform: "darwin", arch: "arm64" }), "texlab-aarch64-macos.tar.gz");
+    assert.equal(assetFor({ platform: "linux", arch: "x64" }), "texlab-x86_64-linux.tar.gz");
+    assert.equal(assetFor({ platform: "aix", arch: "ppc64" }), null);
   });
   it("records that the source publishes no checksums", () => {
     // Texlab attaches no .sha256 sidecar to its releases. Stating it keeps the
     // gap visible rather than letting the installer skip a step by accident.
-    expect(managedServer.checksum).toBe("none");
+    assert.equal(managedServer.checksum, "none");
   });
 });
 
@@ -44,17 +46,17 @@ describe("ide-texlab adapter", () => {
   });
 
   it("registers with the language-server service", () => {
-    expect(adapter.id).toBe("ide-texlab");
-    expect(adapter.grammarScopes).toContain("text.tex.latex");
-    expect(adapter.grammarScopes).toContain("text.bibtex");
-    expect(adapter.settingsKeyPaths).toEqual(["ide-texlab"]);
+    assert.equal(adapter.id, "ide-texlab");
+    assert.ok(adapter.grammarScopes.includes("text.tex.latex"));
+    assert.ok(adapter.grammarScopes.includes("text.bibtex"));
+    assert.deepEqual(adapter.settingsKeyPaths, ["ide-texlab"]);
     const { onMissingServer, ...stdioServer } = adapter.stdioServer;
-    expect(stdioServer).toEqual({
+    assert.deepEqual(stdioServer, {
       configuredPathKey: "ide-texlab.serverPath",
       executableNames: ["texlab"],
       args: [],
     });
-    expect(typeof onMissingServer).toBe("function");
+    assert.equal(typeof onMissingServer, "function");
   });
 
   it("answers the texlab section with the options unwrapped", async () => {
@@ -66,76 +68,78 @@ describe("ide-texlab adapter", () => {
     lumine.config.set("ide-texlab.chktex.onEdit", true);
 
     const options = (await adapter.getSettings()).texlab;
-    expect(options.latexFormatter).toBe("tex-fmt");
-    expect(options.build.executable).toBe("tectonic");
-    expect(options.chktex.onEdit).toBe(true);
-    expect(options.texlab).toBeUndefined();
+    assert.equal(options.latexFormatter, "tex-fmt");
+    assert.equal(options.build.executable, "tectonic");
+    assert.equal(options.chktex.onEdit, true);
+    assert.equal(options.texlab, undefined);
     // The push carries the same options, under the section name.
-    expect((await adapter.getSettings()).texlab.build.executable).toBe("tectonic");
+    assert.equal((await adapter.getSettings()).texlab.build.executable, "tectonic");
   });
 
   it("passes the build and formatter defaults through", async () => {
     const options = (await adapter.getSettings()).texlab;
-    expect(options.build.executable).toBe("latexmk");
-    expect(options.build.args).toEqual(["-pdf", "-interaction=nonstopmode", "-synctex=1", "%f"]);
+    assert.equal(options.build.executable, "latexmk");
+    assert.deepEqual(options.build.args, ["-pdf", "-interaction=nonstopmode", "-synctex=1", "%f"]);
     // latex-tools already compiles on save; both on would compile twice.
-    expect(options.build.onSave).toBe(false);
-    expect(options.build.useFileList).toBe(false);
-    expect(options.latexFormatter).toBe("latexindent");
-    expect(options.bibtexFormatter).toBe("texlab");
-    expect(options.formatterLineLength).toBe(80);
-    expect(options.completion.matcher).toBe("fuzzy-ignore-case");
-    expect(options.hover.symbols).toBe("image");
+    assert.equal(options.build.onSave, false);
+    assert.equal(options.build.useFileList, false);
+    assert.equal(options.latexFormatter, "latexindent");
+    assert.equal(options.bibtexFormatter, "texlab");
+    assert.equal(options.formatterLineLength, 80);
+    assert.equal(options.completion.matcher, "fuzzy-ignore-case");
+    assert.equal(options.hover.symbols, "image");
   });
 
   it("omits an unset value rather than sending an empty one", async () => {
     const options = (await adapter.getSettings()).texlab;
-    expect(options.forwardSearch.executable).toBeUndefined();
-    expect(options.forwardSearch.args).toBeUndefined();
-    expect(options.latexindent.local).toBeUndefined();
-    expect(options.build.filename).toBeUndefined();
+    assert.equal(options.forwardSearch.executable, undefined);
+    assert.equal(options.forwardSearch.args, undefined);
+    assert.equal(options.latexindent.local, undefined);
+    assert.equal(options.build.filename, undefined);
   });
 
   it("passes zero-valued limits and delays through to Texlab", async () => {
     // Texlab treats zero as the explicit "no limit" value for inlay hints.
-    expect((await adapter.getSettings()).texlab.inlayHints.maxLength).toBe(0);
+    assert.equal((await adapter.getSettings()).texlab.inlayHints.maxLength, 0);
     lumine.config.set("ide-texlab.formatterLineLength", 0);
     lumine.config.set("ide-texlab.diagnosticsDelay", 0);
-    expect((await adapter.getSettings()).texlab.formatterLineLength).toBe(0);
-    expect((await adapter.getSettings()).texlab.diagnosticsDelay).toBe(0);
+    assert.equal((await adapter.getSettings()).texlab.formatterLineLength, 0);
+    assert.equal((await adapter.getSettings()).texlab.diagnosticsDelay, 0);
   });
 
-  it("drops a pattern that will not compile", async () => {
+  it("drops a pattern that will not compile", async (t) => {
     // Texlab unwraps the parse of the configuration it pulled, so one bad
     // pattern takes down the thread that read it — silently, leaving every
     // filter apparently ignored.
-    spyOn(lumine.notifications, "addWarning");
+    t.mock.method(lumine.notifications, "addWarning", () => {});
     lumine.config.set("ide-texlab.symbols.ignoredPatterns", ["^ok$", "(unbalanced"]);
 
     const options = (await adapter.getSettings()).texlab;
-    expect(options.symbols.ignoredPatterns).toEqual(["^ok$"]);
-    expect(lumine.notifications.addWarning).toHaveBeenCalled();
-    expect(lumine.notifications.addWarning.calls.mostRecent().args[0]).toContain(
-      "ide-texlab.symbols.ignoredPatterns",
+    assert.deepEqual(options.symbols.ignoredPatterns, ["^ok$"]);
+    assert.notEqual(lumine.notifications.addWarning.mock.callCount(), 0);
+    assert.ok(
+      lumine.notifications.addWarning.mock.calls
+        .at(-1)
+        .arguments[0].includes("ide-texlab.symbols.ignoredPatterns"),
     );
   });
 
-  it("drops look-around and backreferences that Texlab's Rust regex cannot compile", async () => {
-    spyOn(lumine.notifications, "addWarning");
+  it("drops look-around and backreferences that Texlab's Rust regex cannot compile", async (t) => {
+    t.mock.method(lumine.notifications, "addWarning", () => {});
     lumine.config.set("ide-texlab.diagnostics.allowedPatterns", [
       "^plain$",
       "(?=lookahead)lookahead",
       "(capture)\\1",
     ]);
 
-    expect((await adapter.getSettings()).texlab.diagnostics.allowedPatterns).toEqual(["^plain$"]);
-    expect(lumine.notifications.addWarning).toHaveBeenCalledTimes(2);
+    assert.deepEqual((await adapter.getSettings()).texlab.diagnostics.allowedPatterns, ["^plain$"]);
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 2);
   });
 
   it("maps current project-detection, symbol and label-prefix settings", async () => {
-    const { configSchema } = require("../package.json");
-    expect(configSchema.symbols.properties.customEnvironments).toBeDefined();
-    expect(configSchema.diagnostics.properties.customEnvironments).toBeUndefined();
+    const { configSchema } = require("../../package.json");
+    assert.notEqual(configSchema.symbols.properties.customEnvironments, undefined);
+    assert.equal(configSchema.diagnostics.properties.customEnvironments, undefined);
 
     lumine.config.set("ide-texlab.build.useFileList", true);
     lumine.config.set("ide-texlab.symbols.customEnvironments", [
@@ -145,20 +149,20 @@ describe("ide-texlab adapter", () => {
     lumine.config.set("ide-texlab.experimental.labelReferencePrefixes", [["thmref", "thm:"]]);
 
     const options = (await adapter.getSettings()).texlab;
-    expect(options.build.useFileList).toBe(true);
-    expect(options.symbols.customEnvironments).toEqual([
+    assert.equal(options.build.useFileList, true);
+    assert.deepEqual(options.symbols.customEnvironments, [
       { name: "theorem", displayName: "Theorem", label: true },
     ]);
-    expect(options.experimental.labelDefinitionPrefixes).toEqual([["thm", "thm:"]]);
-    expect(options.experimental.labelReferencePrefixes).toEqual([["thmref", "thm:"]]);
+    assert.deepEqual(options.experimental.labelDefinitionPrefixes, [["thm", "thm:"]]);
+    assert.deepEqual(options.experimental.labelReferencePrefixes, [["thmref", "thm:"]]);
   });
 
   it("offers a switch only for what Texlab advertises", () => {
     // Read from the server's own capability declaration: Texlab has no
     // signature help, code actions, code lens or semantic tokens, so a switch
     // for one would be a control that does nothing.
-    const { configSchema } = require("../package.json");
-    expect(Object.keys(configSchema.features.properties)).toEqual([
+    const { configSchema } = require("../../package.json");
+    assert.deepEqual(Object.keys(configSchema.features.properties), [
       "diagnostics",
       "autocomplete",
       "hover",

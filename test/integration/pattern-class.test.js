@@ -1,8 +1,10 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Disposable } = require("lumine");
 
 describe("Texlab regex character class configuration", () => {
   let adapter, lease;
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     const main = (await lumine.packages.activatePackage("ide-texlab")).mainModule;
     lease = main.consumeIde({
       registerAdapter(value) {
@@ -10,7 +12,7 @@ describe("Texlab regex character class configuration", () => {
         return new Disposable();
       },
     });
-    spyOn(lumine.notifications, "addWarning");
+    t.mock.method(lumine.notifications, "addWarning", () => {});
   });
   afterEach(async () => {
     lease.dispose();
@@ -34,14 +36,14 @@ describe("Texlab regex character class configuration", () => {
       lumine.config.set(`ide-texlab.${field}`, values);
     const { texlab } = await adapter.getSettings();
     for (const group of [texlab.diagnostics, texlab.symbols]) {
-      expect(group.allowedPatterns).toEqual(values);
-      expect(group.ignoredPatterns).toEqual(values);
+      assert.deepEqual(group.allowedPatterns, values);
+      assert.deepEqual(group.ignoredPatterns, values);
     }
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
   it("keeps rejecting actual lookaround, backreferences and malformed patterns", async () => {
     lumine.config.set("ide-texlab.diagnostics.allowedPatterns", ["(?=x)", "(a)\\1", "["]);
-    expect((await adapter.getSettings()).texlab.diagnostics.allowedPatterns).toEqual([]);
-    expect(lumine.notifications.addWarning).toHaveBeenCalledTimes(3);
+    assert.deepEqual((await adapter.getSettings()).texlab.diagnostics.allowedPatterns, []);
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 3);
   });
 });
