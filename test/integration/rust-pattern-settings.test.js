@@ -12,14 +12,7 @@ describe("Texlab Rust pattern settings through the IDE service", () => {
 
   beforeEach(async (t) => {
     for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-      t.mock.method(
-        lumine.shell,
-        method,
-        (
-          (value) => () =>
-            value
-        )(Promise.resolve()),
-      );
+      t.mock.method(lumine.shell, method, globalThis.mockResult.value(Promise.resolve()));
     const openWindowResult = Promise.resolve();
     t.mock.method(lumine.application, "openWindow", () => openWindowResult);
     const ide = (await lumine.packages.activatePackage("ide")).mainModule;

@@ -21,14 +21,7 @@ describe("ide-texlab official server", () => {
     async (t) => {
       if (!serverPath) return;
       for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-        t.mock.method(
-          lumine.shell,
-          method,
-          (
-            (value) => () =>
-              value
-          )(Promise.resolve()),
-        );
+        t.mock.method(lumine.shell, method, globalThis.mockResult.value(Promise.resolve()));
       const openWindowResult = Promise.resolve();
       t.mock.method(lumine.application, "openWindow", () => openWindowResult);
 
