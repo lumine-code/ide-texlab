@@ -11,14 +11,6 @@ describe("Texlab asynchronous Rust regex initialization", () => {
     "symbols.ignoredPatterns",
   ];
 
-  const deferred = () => {
-    let resolve;
-    const promise = new Promise((complete) => {
-      resolve = complete;
-    });
-    return { promise, resolve };
-  };
-
   beforeEach(async () => {
     main = (await lumine.packages.activatePackage("ide-texlab")).mainModule;
     runtime = require("../../lib/regex-runtime");
@@ -56,7 +48,7 @@ describe("Texlab asynchronous Rust regex initialization", () => {
   });
 
   it("does not validate or warn after the adapter lease is retired during import", async (t) => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const constructor = mock.fn();
     t.mock.method(runtime, "load", () => pending.promise);
     const warning = t.mock.method(lumine.notifications, "addWarning", () => {});
@@ -71,7 +63,7 @@ describe("Texlab asynchronous Rust regex initialization", () => {
 
   it("keeps one settings snapshot while the regex engine is loading", async (t) => {
     const native = await runtime.load();
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     t.mock.method(runtime, "load", () => pending.promise);
     lumine.config.set("ide-texlab.build.executable", "first-build");
     lumine.config.set("ide-texlab.diagnostics.allowedPatterns", ["^first$"]);
