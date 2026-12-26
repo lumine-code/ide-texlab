@@ -64,7 +64,12 @@ describe("ide-texlab official server", () => {
         path.isAbsolute(relative)
       )
         throw new Error("Texlab fixture cleanup must remain inside its owned temporary directory.");
-      fs.rmSync(rootPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      await fs.promises.rm(rootPath, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
     },
     { timeout: 20000 },
   );

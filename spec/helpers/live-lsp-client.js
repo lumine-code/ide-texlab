@@ -45,9 +45,17 @@ class LiveLspClient {
       serverContext({ rootPath: this.rootPath }),
     );
     this.launch = launch;
+    // Texlab probes local TeX distributions on startup. A cold MiKTeX setup
+    // can outlive the server and keep the project directory open on Windows.
+    // These protocol tests use Texlab's built-in diagnostics and BibTeX formatter.
+    const env = { ...process.env, ...launch.env };
+    for (const key of Object.keys(env)) {
+      if (key.toLowerCase() === "path") delete env[key];
+    }
+    env.PATH = path.join(this.rootPath, "empty-bin");
     this.child = childProcess.spawn(launch.command, launch.args || [], {
       cwd: launch.cwd || this.rootPath,
-      env: { ...process.env, ...(launch.env || {}) },
+      env,
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
